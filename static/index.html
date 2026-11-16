@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Typing Fingerprint — Real-Time Keystroke Biometrics</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2a10 10 0 0 0-10 10c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.1-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z"/>
+          </svg>
+        </div>
+        <div>
+          <h1>TYPING FINGERPRINT</h1>
+          <p class="subtitle">Live Neural Keystroke Biometrics & Rhythm Recognition</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="badge neural-badge">TCN + Bi-GRU</span>
+        <span class="badge model-badge">Metric Hypersphere</span>
+      </div>
+    </header>
+
+    <div class="main-grid">
+      <!-- Left Column: Controls & Dynamic Visualizer -->
+      <section class="panel control-panel">
+        <div class="tabs">
+          <button class="tab-btn active" id="tabLiveBtn" onclick="switchTab('live')">Live Verification</button>
+          <button class="tab-btn" id="tabEnrollBtn" onclick="switchTab('enroll')">Enroll Profile</button>
+          <button class="tab-btn" id="tabProfilesBtn" onclick="switchTab('profiles')">Profiles (<span id="profileCount">0</span>)</button>
+        </div>
+
+        <!-- LIVE VERIFICATION VIEW -->
+        <div id="viewLive" class="view-content active">
+          <div class="form-row">
+            <label for="selectUser">Active Profile:</label>
+            <div class="select-group">
+              <select id="selectUser" onchange="onUserSelectionChanged()">
+                <option value="">-- No profiles enrolled --</option>
+              </select>
+              <button class="btn btn-secondary btn-sm" onclick="fetchProfiles()">Refresh</button>
+            </div>
+          </div>
+
+          <div class="typing-box-container">
+            <div class="box-header">
+              <span>Free-Text Live Playground</span>
+              <button class="btn-text" onclick="resetLiveSession()">Clear Buffer</button>
+            </div>
+            <textarea id="liveInput" class="typing-textarea" placeholder="Start typing naturally here... Your flight times, hold durations, and micro-pauses will be analyzed in real time."></textarea>
+          </div>
+
+          <!-- Live Telemetry Sparkline -->
+          <div class="telemetry-box">
+            <div class="telemetry-header">
+              <span>Recent Rhythm Waveform (Hold / Pause Latencies)</span>
+              <span id="liveWpm" class="mono-stat">0 WPM</span>
+            </div>
+            <canvas id="rhythmCanvas" width="600" height="90"></canvas>
+            <div class="telemetry-legend">
+              <span class="dot dot-hold"></span> Hold Time (ms)
+              <span class="dot dot-flight"></span> Inter-key Pause (ms)
+            </div>
+          </div>
+        </div>
+
+        <!-- ENROLLMENT VIEW -->
+        <div id="viewEnroll" class="view-content">
+          <div class="enroll-instructions">
+            <h3>Enroll New Identity</h3>
+            <p>Type the calibration prompt below at your natural rhythm. The neural engine learns your personalized pause distribution, hold times, and key-transition latencies.</p>
+          </div>
+
+          <div class="form-row">
+            <label for="enrollUsername">Username / ID:</label>
+            <input type="text" id="enrollUsername" placeholder="e.g. austin" class="text-input">
+          </div>
+
+          <div class="calibration-prompt">
+            <div class="prompt-label">Calibration Reference Text:</div>
+            <div class="prompt-text" id="calibrationText">
+              The continuous rhythm of human motor movement forms a unique biometric signature across physical keyboard interactions.
+            </div>
+          </div>
+
+          <div class="typing-box-container">
+            <div class="box-header">
+              <span>Type Calibration Text Below:</span>
+              <span id="enrollKeystrokeCounter" class="mono-stat">0 / 40 min strokes</span>
+            </div>
+            <textarea id="enrollInput" class="typing-textarea" placeholder="Type the sentence above here to capture your authentic biological rhythm..."></textarea>
+          </div>
+
+          <div class="action-row">
+            <button class="btn btn-primary" id="btnSubmitEnroll" onclick="submitEnrollment()">
+              Train & Enroll Profile
+            </button>
+            <button class="btn btn-secondary" onclick="resetEnrollSession()">Reset</button>
+          </div>
+          <div id="enrollMessage" class="status-msg"></div>
+        </div>
+
+        <!-- PROFILES VIEW -->
+        <div id="viewProfiles" class="view-content">
+          <div class="profiles-header">
+            <h3>Enrolled Identity Profiles</h3>
+            <button class="btn btn-secondary btn-sm" onclick="fetchProfiles()">Refresh List</button>
+          </div>
+          <div id="profilesListContainer" class="profiles-list">
+            <div class="empty-state">Loading enrolled profiles...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Live Identity Match Meter & Biometric Telemetry -->
+      <section class="panel meter-panel">
+        <h2 class="panel-title">LIVE BIOMETRIC MATCH</h2>
+
+        <div class="meter-card">
+          <!-- Animated Biometric Gauge -->
+          <div class="gauge-wrapper">
+            <svg class="gauge-svg" viewBox="0 0 200 120">
+              <path class="gauge-bg" d="M 20 100 A 80 80 0 0 1 180 100" />
+              <path id="gaugeFill" class="gauge-fill" d="M 20 100 A 80 80 0 0 1 180 100" />
+            </svg>
+            <div class="gauge-center-text">
+              <span id="confidenceValue" class="confidence-number">0</span>
+              <span class="confidence-unit">%</span>
+            </div>
+          </div>
+
+          <!-- Verification Badge -->
+          <div id="matchBadge" class="match-badge badge-neutral">
+            <span class="badge-icon">●</span>
+            <span id="badgeText">WAITING FOR TYPING</span>
+          </div>
+
+          <div class="match-meta-grid">
+            <div class="meta-item">
+              <span class="meta-label">Similarity</span>
+              <span id="metricSimilarity" class="meta-val">0.000</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Threshold</span>
+              <span id="metricThreshold" class="meta-val">0.750</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Hold Avg</span>
+              <span id="metricHold" class="meta-val">0 ms</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Flight Avg</span>
+              <span id="metricFlight" class="meta-val">0 ms</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Biometric Fingerprint Diagnostics -->
+        <div class="diagnostics-card">
+          <h3>Rhythm Signature Profile</h3>
+          <div class="stat-row">
+            <span>Buffer Depth:</span>
+            <span id="diagBufferDepth" class="diag-val">0 keystrokes</span>
+          </div>
+          <div class="stat-row">
+            <span>Model Inference:</span>
+            <span class="diag-val accent-green">Active (WebSocket)</span>
+          </div>
+          <div class="stat-row">
+            <span>Dynamic Hypersphere:</span>
+            <span class="diag-val">64-dim L2 Unit Vector</span>
+          </div>
+
+          <div class="impostor-test-box">
+            <h4>Simulate Impostor Test:</h4>
+            <p>Try typing deliberately with one finger, pausing between every letter, or let a colleague type to watch the biometric confidence drop instantly!</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
