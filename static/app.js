@@ -28,6 +28,7 @@ const metricFlight = document.getElementById("metricFlight");
 const liveWpm = document.getElementById("liveWpm");
 const diagBufferDepth = document.getElementById("diagBufferDepth");
 const rhythmCanvas = document.getElementById("rhythmCanvas");
+const statusDot = document.getElementById("statusDot");
 const canvasCtx = rhythmCanvas.getContext("2d");
 
 // Initialize
@@ -40,8 +41,8 @@ window.addEventListener("DOMContentLoaded", () => {
 
 // --- Tab Switching ---
 function switchTab(tabId) {
-  document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.remove("active"));
-  document.querySelectorAll(".view-content").forEach(view => view.classList.remove("active"));
+  document.querySelectorAll(".nav-link").forEach(btn => btn.classList.remove("active"));
+  document.querySelectorAll(".view").forEach(view => view.classList.remove("active"));
 
   if (tabId === "live") {
     document.getElementById("tabLiveBtn").classList.add("active");
@@ -222,8 +223,8 @@ function resetLiveSession() {
   liveEvents = [];
   recentRhythmPoints = [];
   liveInput.value = "";
-  diagBufferDepth.textContent = "0 keystrokes";
-  liveWpm.textContent = "0 WPM";
+  if (diagBufferDepth) diagBufferDepth.textContent = "0 keystrokes";
+  liveWpm.textContent = "0 wpm";
   drawRhythmWaveform();
 
   if (liveSocket && liveSocket.readyState === WebSocket.OPEN) {
@@ -243,35 +244,35 @@ function resetLiveSession() {
 // --- Live UI Meter Updates ---
 function updateBiometricUI(result) {
   const conf = Math.max(0, Math.min(100, result.confidence || 0));
-  confidenceValue.textContent = Math.round(conf);
+  confidenceValue.textContent = `${Math.round(conf)}%`;
 
-  // SVG Gauge Arc (circumference ~ 251.2 for r=80 half circle)
-  const maxDash = 251.2;
-  const offset = maxDash - (conf / 100.0) * maxDash;
-  gaugeFill.style.strokeDashoffset = offset;
-
-  // Gauge Color Shift based on match
   if (result.match === true) {
-    gaugeFill.style.stroke = "var(--accent-green)";
-    matchBadge.className = "match-badge badge-verified";
-    badgeText.textContent = "VERIFIED IDENTITY MATCH";
+    if (statusDot) statusDot.className = "dot dot-match";
+    badgeText.textContent = "Verified";
+    badgeText.style.color = "var(--accent-match)";
+    confidenceValue.style.color = "var(--accent-match)";
   } else if (result.match === false) {
-    gaugeFill.style.stroke = "var(--accent-red)";
-    matchBadge.className = "match-badge badge-impostor";
-    badgeText.textContent = "IMPOSTOR DETECTED";
+    if (statusDot) statusDot.className = "dot dot-alert";
+    badgeText.textContent = "Mismatch";
+    badgeText.style.color = "var(--accent-mismatch)";
+    confidenceValue.style.color = "var(--accent-mismatch)";
   } else {
-    gaugeFill.style.stroke = "var(--accent-cyan)";
-    matchBadge.className = "match-badge badge-neutral";
-    badgeText.textContent = "WAITING FOR CADENCE";
+    if (statusDot) statusDot.className = "dot dot-idle";
+    badgeText.textContent = "Idle";
+    badgeText.style.color = "var(--text-muted)";
+    confidenceValue.style.color = "var(--text-main)";
   }
 
-  metricSimilarity.textContent = (result.similarity || 0.0).toFixed(3);
-  metricThreshold.textContent = (result.threshold || 0.75).toFixed(3);
+  metricSimilarity.textContent = (result.similarity || 0.0).toFixed(2);
+  if (metricThreshold) metricThreshold.textContent = (result.threshold || 0.75).toFixed(2);
 
   if (result.features_summary) {
-    metricHold.textContent = `${result.features_summary.avg_hold_ms} ms`;
-    metricFlight.textContent = `${result.features_summary.avg_flight_ms} ms`;
-    liveWpm.textContent = `${result.features_summary.current_wpm} WPM`;
+    metricHold.textContent = `${Math.round(result.features_summary.avg_hold_ms)}ms`;
+    metricFlight.textContent = `${Math.round(result.features_summary.avg_flight_ms)}ms`;
+    liveWpm.textContent = `${Math.round(result.features_summary.current_wpm)} wpm`;
+  } else {
+    metricHold.textContent = "—";
+    metricFlight.textContent = "—";
   }
 }
 
@@ -281,41 +282,39 @@ function drawRhythmWaveform() {
   const h = rhythmCanvas.height;
   canvasCtx.clearRect(0, 0, w, h);
 
-  // Background grid
-  canvasCtx.strokeStyle = "#162032";
+  // Subtle single baseline divider
+  canvasCtx.strokeStyle = "#232528";
   canvasCtx.lineWidth = 1;
-  for (let y = 15; y < h; y += 25) {
-    canvasCtx.beginPath();
-    canvasCtx.moveTo(0, y);
-    canvasCtx.lineTo(w, y);
-    canvasCtx.stroke();
-  }
+  canvasCtx.beginPath();
+  canvasCtx.moveTo(0, h / 2);
+  canvasCtx.lineTo(w, h / 2);
+  canvasCtx.stroke();
 
   if (recentRhythmPoints.length < 2) return;
 
   const step = w / 40;
 
-  // Draw Flight Times (Amber Line)
-  canvasCtx.strokeStyle = "#f59e0b";
-  canvasCtx.lineWidth = 2;
+  // Draw Flight Times (Lavender line)
+  canvasCtx.strokeStyle = "#a78bfa";
+  canvasCtx.lineWidth = 1.5;
   canvasCtx.beginPath();
   recentRhythmPoints.forEach((pt, i) => {
     const x = i * step;
     const normFlight = Math.min(1.0, Math.max(0, pt.flight / 350.0));
-    const y = h - (normFlight * (h - 20) + 10);
+    const y = h - (normFlight * (h - 16) + 8);
     if (i === 0) canvasCtx.moveTo(x, y);
     else canvasCtx.lineTo(x, y);
   });
   canvasCtx.stroke();
 
-  // Draw Hold Times (Cyan Line)
-  canvasCtx.strokeStyle = "#06b6d4";
-  canvasCtx.lineWidth = 2;
+  // Draw Hold Times (Blue line)
+  canvasCtx.strokeStyle = "#60a5fa";
+  canvasCtx.lineWidth = 1.5;
   canvasCtx.beginPath();
   recentRhythmPoints.forEach((pt, i) => {
     const x = i * step;
     const normHold = Math.min(1.0, Math.max(0, pt.hold / 200.0));
-    const y = h - (normHold * (h - 20) + 10);
+    const y = h - (normHold * (h - 16) + 8);
     if (i === 0) canvasCtx.moveTo(x, y);
     else canvasCtx.lineTo(x, y);
   });
@@ -349,11 +348,11 @@ function setupEnrollInputListeners() {
 
 function updateEnrollCounter() {
   const count = Math.floor(enrollEvents.length / 2);
-  enrollKeystrokeCounter.textContent = `${count} / 40 min strokes`;
+  enrollKeystrokeCounter.textContent = `${count} / 40 strokes`;
   if (count >= 30) {
-    enrollKeystrokeCounter.style.color = "var(--accent-green)";
+    enrollKeystrokeCounter.style.color = "var(--accent-match)";
   } else {
-    enrollKeystrokeCounter.style.color = "var(--accent-cyan)";
+    enrollKeystrokeCounter.style.color = "var(--text-muted)";
   }
 }
 
