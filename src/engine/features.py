@@ -1,7 +1,8 @@
 """Typing dynamics feature extraction and sequence preprocessing."""
 
 from dataclasses import dataclass
-from typing import List, Dict, Any, Optional
+from typing import Any
+
 import numpy as np
 import torch
 
@@ -51,15 +52,15 @@ class FeatureExtractor:
         }
         return special_map.get(code, 0)
 
-    def extract_features_from_events(self, events: List[Dict[str, Any]]) -> List[KeystrokeFeature]:
+    def extract_features_from_events(self, events: list[dict[str, Any]]) -> list[KeystrokeFeature]:
         """Convert a sequence of raw keydown/keyup dictionaries into KeystrokeFeatures.
-        
+
         Matches each keydown with its corresponding keyup to determine hold time,
         and computes inter-key flight times and down-to-down latencies.
         """
-        features: List[KeystrokeFeature] = []
-        pending_downs: Dict[str, float] = {}  # key/code -> down_timestamp
-        completed_keys: List[Dict[str, Any]] = []
+        features: list[KeystrokeFeature] = []
+        pending_downs: dict[str, float] = {}  # key/code -> down_timestamp
+        completed_keys: list[dict[str, Any]] = []
 
         for ev in events:
             ev_type = ev.get("type", ev.get("event_type", ""))
@@ -86,8 +87,8 @@ class FeatureExtractor:
         # Sort completed keystrokes strictly by down timestamp
         completed_keys.sort(key=lambda x: x["down_t"])
 
-        prev_down_t: Optional[float] = None
-        prev_up_t: Optional[float] = None
+        prev_down_t: float | None = None
+        prev_up_t: float | None = None
 
         for k in completed_keys:
             cur_down = k["down_t"]
@@ -121,9 +122,9 @@ class FeatureExtractor:
 
         return features
 
-    def to_tensor(self, features: List[KeystrokeFeature]) -> torch.Tensor:
+    def to_tensor(self, features: list[KeystrokeFeature]) -> torch.Tensor:
         """Convert a list of KeystrokeFeatures to normalized tensor shape (1, seq_len, 5).
-        
+
         Feature vector per keystroke:
         [normalized_char_code, norm_hold_time, norm_flight_time, norm_dd_latency, norm_wpm]
         """

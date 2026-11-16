@@ -1,8 +1,9 @@
 """Entry point for running the Typing Fingerprint application."""
 
-import uvicorn
 import os
 import sys
+
+import uvicorn
 
 # Ensure src root is in python path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

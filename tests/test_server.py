@@ -2,7 +2,8 @@
 
 import pytest
 from fastapi.testclient import TestClient
-from src.server.app import app, storage
+
+from src.server.app import app
 
 
 @pytest.fixture

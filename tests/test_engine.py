@@ -1,13 +1,13 @@
 """Unit and integration tests for typing dynamics engine and biometric models."""
 
-import pytest
 import numpy as np
+import pytest
 import torch
+
 from src.engine.features import FeatureExtractor, KeystrokeFeature
-from src.models.network import TypingFingerprintNet, TripletMarginLossCriterion
-from src.models.synthetic import SyntheticCadenceGenerator
-from src.storage.profiles import ProfileStorage
 from src.engine.matcher import BiometricMatcher
+from src.models.network import TripletMarginLossCriterion, TypingFingerprintNet
+from src.storage.profiles import ProfileStorage
 
 
 @pytest.fixture

@@ -1,12 +1,13 @@
 """Core Biometric Matcher orchestrating inference, calibration, and live streaming evaluation."""
 
-from typing import Dict, Any, List, Optional
+from typing import Any
+
 import numpy as np
 import torch
-import torch.optim as optim
+from torch import optim
 
-from src.models.network import TypingFingerprintNet, TripletMarginLossCriterion
-from src.engine.features import FeatureExtractor, KeystrokeFeature
+from src.engine.features import FeatureExtractor
+from src.models.network import TripletMarginLossCriterion, TypingFingerprintNet
 from src.models.synthetic import SyntheticCadenceGenerator
 from src.storage.profiles import ProfileStorage
 
@@ -14,7 +15,7 @@ from src.storage.profiles import ProfileStorage
 class BiometricMatcher:
     """Manages enrollment training, reference embedding computation, and real-time live scoring."""
 
-    def __init__(self, storage: Optional[ProfileStorage] = None, model_path: Optional[str] = None):
+    def __init__(self, storage: ProfileStorage | None = None, model_path: str | None = None):
         self.device = torch.device("cpu")  # standard CPU inference for low-latency live web response
         self.model = TypingFingerprintNet(input_dim=5, embedding_dim=64).to(self.device)
         self.extractor = FeatureExtractor(max_seq_len=40)
@@ -37,9 +38,9 @@ class BiometricMatcher:
     def enroll_user(
         self,
         username: str,
-        enrollment_events: List[Dict[str, Any]],
+        enrollment_events: list[dict[str, Any]],
         calibration_epochs: int = 15
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Enroll a user from calibration typing events and fine-tune model parameters for metric separation."""
         features = self.extractor.extract_features_from_events(enrollment_events)
         if len(features) < 15:
@@ -116,8 +117,8 @@ class BiometricMatcher:
     def verify_live(
         self,
         username: str,
-        recent_events: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
+        recent_events: list[dict[str, Any]]
+    ) -> dict[str, Any]:
         """Perform real-time biometric verification against an enrolled identity profile."""
         profile = self.storage.get_profile(username)
         if not profile:
@@ -162,6 +163,24 @@ class BiometricMatcher:
         recent_flights = [f.flight_time for f in features[-10:]]
         recent_wpm = [f.cadence_wpm for f in features[-10:]]
 
+        # Explainability diagnostics comparing recent cadence to baseline
+        base_stats = profile.get("baseline_stats", {})
+        cur_hold = float(np.mean(recent_holds))
+        cur_flight = float(np.mean(recent_flights))
+        base_hold = base_stats.get("mean_hold", cur_hold)
+        base_flight = base_stats.get("mean_flight", cur_flight)
+
+        hold_diff_pct = round(((cur_hold - base_hold) / max(1.0, base_hold)) * 100.0, 1)
+        flight_diff_pct = round(((cur_flight - base_flight) / max(1.0, base_flight)) * 100.0, 1)
+
+        reasons = []
+        if abs(hold_diff_pct) > 35.0:
+            reasons.append(f"Hold duration {'longer' if hold_diff_pct > 0 else 'shorter'} than baseline ({hold_diff_pct:+}%)")
+        if abs(flight_diff_pct) > 40.0:
+            reasons.append(f"Inter-key pauses {'slower' if flight_diff_pct > 0 else 'faster'} than baseline ({flight_diff_pct:+}%)")
+        if not match and not reasons:
+            reasons.append("High n-graph vector divergence from enrolled centroid")
+
         return {
             "match": match,
             "confidence": round(float(confidence), 1),
@@ -173,5 +192,10 @@ class BiometricMatcher:
                 "avg_hold_ms": round(float(np.mean(recent_holds)), 1),
                 "avg_flight_ms": round(float(np.mean(recent_flights)), 1),
                 "current_wpm": round(float(np.mean(recent_wpm)), 1),
+            },
+            "explainability": {
+                "hold_delta_pct": hold_diff_pct,
+                "flight_delta_pct": flight_diff_pct,
+                "anomaly_reasons": reasons if not match else []
             }
         }

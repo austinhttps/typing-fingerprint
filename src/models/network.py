@@ -1,13 +1,13 @@
 """Temporal Convolutional Network and Bi-GRU neural biometric embedding model."""
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 
 class TypingFingerprintNet(nn.Module):
     """Deep metric learning architecture for keystroke biometric identity verification.
-    
+
     Combines 1D temporal convolutions (capturing local n-graph flight & hold signatures)
     with a bidirectional GRU (modeling long-range rhythm cadence and inter-word phrasing)
     projected into an L2-normalized 64-dimensional embedding sphere.
@@ -40,10 +40,10 @@ class TypingFingerprintNet(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass.
-        
+
         Args:
             x: Input tensor of shape (batch_size, seq_len, input_dim)
-            
+
         Returns:
             L2-normalized embeddings of shape (batch_size, embedding_dim)
         """

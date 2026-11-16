@@ -1,9 +1,10 @@
 """Biometric profile persistence in SQLite database."""
 
-import sqlite3
 import json
 import os
-from typing import List, Dict, Any, Optional
+import sqlite3
+from typing import Any
+
 import numpy as np
 
 
@@ -39,7 +40,7 @@ class ProfileStorage:
         username: str,
         embedding_centroid: np.ndarray,
         threshold: float,
-        baseline_stats: Dict[str, Any],
+        baseline_stats: dict[str, Any],
         sample_count: int
     ):
         """Save or update user biometric profile."""
@@ -58,7 +59,7 @@ class ProfileStorage:
             """, (username, sample_count, centroid_json, threshold, stats_json))
             conn.commit()
 
-    def get_profile(self, username: str) -> Optional[Dict[str, Any]]:
+    def get_profile(self, username: str) -> dict[str, Any] | None:
         """Retrieve user profile by username."""
         with self._get_connection() as conn:
             row = conn.execute(
@@ -78,7 +79,7 @@ class ProfileStorage:
                 "created_at": row["created_at"]
             }
 
-    def list_profiles(self) -> List[str]:
+    def list_profiles(self) -> list[str]:
         """List all enrolled usernames."""
         with self._get_connection() as conn:
             rows = conn.execute("SELECT username FROM profiles ORDER BY username ASC").fetchall()

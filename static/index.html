@@ -15,10 +15,12 @@
     <header class="header">
       <div class="header-left">
         <span class="logo">Typing Fingerprint</span>
-        <span class="subtext">Keystroke Dynamics</span>
+        <span class="subtext">Keystroke Biometrics</span>
       </div>
       <nav class="nav">
         <button class="nav-link active" id="tabLiveBtn" onclick="switchTab('live')">Verify</button>
+        <button class="nav-link" id="tabSandboxBtn" onclick="switchTab('sandbox')">Attack Sandbox</button>
+        <button class="nav-link" id="tabBenchmarkBtn" onclick="switchTab('benchmark')">Benchmark</button>
         <button class="nav-link" id="tabEnrollBtn" onclick="switchTab('enroll')">Enroll</button>
         <button class="nav-link" id="tabProfilesBtn" onclick="switchTab('profiles')">Profiles (<span id="profileCount">0</span>)</button>
       </nav>
@@ -73,6 +75,12 @@
         </div>
       </div>
 
+      <!-- Explainability Diagnostics Bar -->
+      <div id="explainabilityBox" class="explain-box" style="display: none;">
+        <span class="explain-title">Anomaly Analysis:</span>
+        <span id="explainReasons" class="explain-text">None</span>
+      </div>
+
       <!-- Minimal sparkline canvas -->
       <div class="chart-container">
         <div class="chart-header">
@@ -85,6 +93,105 @@
         <canvas id="rhythmCanvas" width="800" height="70"></canvas>
       </div>
     </main>
+
+    <!-- ATTACK SANDBOX VIEW -->
+    <section id="viewSandbox" class="view">
+      <div class="panel-header">
+        <h2>Adversarial Attack Sandbox</h2>
+        <p class="panel-desc">Simulate automated replay attacks, robotic scripts, and impostor keystroke patterns against the active profile.</p>
+      </div>
+
+      <div class="sandbox-grid">
+        <div class="sandbox-card" onclick="runAttackSimulation('bot_replay')">
+          <div class="sandbox-head">
+            <span class="sandbox-title">Mechanical Bot Replay</span>
+            <span class="tag">Zero Jitter</span>
+          </div>
+          <p class="sandbox-desc">Simulates an automated script injecting fixed 50ms hold and 50ms pause keystrokes.</p>
+        </div>
+
+        <div class="sandbox-card" onclick="runAttackSimulation('sluggish_impostor')">
+          <div class="sandbox-head">
+            <span class="sandbox-title">Sluggish Typist</span>
+            <span class="tag">High Dwell</span>
+          </div>
+          <p class="sandbox-desc">Simulates a hunt-and-peck typist with heavy key dwell times (250–350ms) and erratic pauses.</p>
+        </div>
+
+        <div class="sandbox-card" onclick="runAttackSimulation('rapid_burst')">
+          <div class="sandbox-head">
+            <span class="sandbox-title">Rapid Burst Script</span>
+            <span class="tag">Extreme Speed</span>
+          </div>
+          <p class="sandbox-desc">Simulates an ultra-fast burst typist with key overlaps and micro-flights under 20ms.</p>
+        </div>
+
+        <div class="sandbox-card" onclick="runAttackSimulation('random_noise')">
+          <div class="sandbox-head">
+            <span class="sandbox-title">Stochastic Noise</span>
+            <span class="tag">Entropy</span>
+          </div>
+          <p class="sandbox-desc">Randomizes timing intervals across characters to test neural hypersphere boundary tolerance.</p>
+        </div>
+      </div>
+
+      <div id="attackResultBox" class="attack-result-box" style="display: none;">
+        <div class="attack-result-header">
+          <span>Attack Simulation Result (<span id="attackName"></span>)</span>
+          <span id="attackMatchBadge" class="status-text"></span>
+        </div>
+        <div class="attack-stats">
+          <div>Similarity: <span id="attackSimilarity" class="font-mono">0.00</span></div>
+          <div>Confidence: <span id="attackConfidence" class="font-mono">0%</span></div>
+          <div>Detection: <span id="attackStatusText" class="font-mono">—</span></div>
+        </div>
+        <div id="attackExplanation" class="attack-explain"></div>
+      </div>
+    </section>
+
+    <!-- BENCHMARK & EVALUATION VIEW -->
+    <section id="viewBenchmark" class="view">
+      <div class="panel-header">
+        <div class="header-with-action">
+          <div>
+            <h2>Biometric Model Benchmark</h2>
+            <p class="panel-desc">Calculates Equal Error Rate (EER), ROC AUC, and separation across authentic vs impostor subjects.</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btnRunBenchmark" onclick="runBiometricBenchmark()">Run Benchmark</button>
+        </div>
+      </div>
+
+      <div class="benchmark-metrics-grid">
+        <div class="metric-card">
+          <span class="card-label">Equal Error Rate (EER)</span>
+          <span id="bmEer" class="card-value font-mono">—</span>
+          <span class="card-subtext">Lower is better</span>
+        </div>
+        <div class="metric-card">
+          <span class="card-label">ROC AUC</span>
+          <span id="bmAuc" class="card-value font-mono">—</span>
+          <span class="card-subtext">1.0 is perfect separation</span>
+        </div>
+        <div class="metric-card">
+          <span class="card-label">Genuine Score Mean</span>
+          <span id="bmGenuine" class="card-value font-mono">—</span>
+          <span class="card-subtext">Cosine similarity</span>
+        </div>
+        <div class="metric-card">
+          <span class="card-label">Impostor Score Mean</span>
+          <span id="bmImpostor" class="card-value font-mono">—</span>
+          <span class="card-subtext">Cosine similarity</span>
+        </div>
+      </div>
+
+      <div class="chart-container">
+        <div class="chart-header">
+          <span class="chart-title">ROC Curve (True Positive Rate vs False Positive Rate)</span>
+          <span id="bmStatus" class="subtext">Click "Run Benchmark" to evaluate</span>
+        </div>
+        <canvas id="rocCanvas" width="800" height="180"></canvas>
+      </div>
+    </section>
 
     <!-- ENROLLMENT VIEW -->
     <section id="viewEnroll" class="view">

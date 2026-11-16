@@ -1,9 +1,10 @@
 """Generates realistic synthetic keystroke variations for positive calibration and negative impostors."""
 
+
 import numpy as np
 import torch
-from typing import List
-from src.engine.features import KeystrokeFeature, FeatureExtractor
+
+from src.engine.features import FeatureExtractor, KeystrokeFeature
 
 
 class SyntheticCadenceGenerator:
@@ -14,10 +15,10 @@ class SyntheticCadenceGenerator:
 
     def generate_positive_variations(
         self,
-        base_features: List[KeystrokeFeature],
+        base_features: list[KeystrokeFeature],
         num_samples: int = 10,
         noise_std: float = 0.08
-    ) -> List[torch.Tensor]:
+    ) -> list[torch.Tensor]:
         """Generate within-subject positive samples with natural biological jitter."""
         samples = []
         for _ in range(num_samples):
@@ -41,9 +42,9 @@ class SyntheticCadenceGenerator:
 
     def generate_impostor_samples(
         self,
-        base_features: List[KeystrokeFeature],
+        base_features: list[KeystrokeFeature],
         num_samples: int = 15
-    ) -> List[torch.Tensor]:
+    ) -> list[torch.Tensor]:
         """Generate out-of-subject impostor samples with distinctly different motor dynamics."""
         impostors = []
         for _ in range(num_samples):

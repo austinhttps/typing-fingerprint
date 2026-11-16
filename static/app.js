@@ -29,7 +29,11 @@ const liveWpm = document.getElementById("liveWpm");
 const diagBufferDepth = document.getElementById("diagBufferDepth");
 const rhythmCanvas = document.getElementById("rhythmCanvas");
 const statusDot = document.getElementById("statusDot");
-const canvasCtx = rhythmCanvas.getContext("2d");
+const canvasCtx = rhythmCanvas ? rhythmCanvas.getContext("2d") : null;
+const explainBox = document.getElementById("explainabilityBox");
+const explainReasons = document.getElementById("explainReasons");
+const rocCanvas = document.getElementById("rocCanvas");
+const rocCtx = rocCanvas ? rocCanvas.getContext("2d") : null;
 
 // Initialize
 window.addEventListener("DOMContentLoaded", () => {
@@ -47,6 +51,12 @@ function switchTab(tabId) {
   if (tabId === "live") {
     document.getElementById("tabLiveBtn").classList.add("active");
     document.getElementById("viewLive").classList.add("active");
+  } else if (tabId === "sandbox") {
+    document.getElementById("tabSandboxBtn").classList.add("active");
+    document.getElementById("viewSandbox").classList.add("active");
+  } else if (tabId === "benchmark") {
+    document.getElementById("tabBenchmarkBtn").classList.add("active");
+    document.getElementById("viewBenchmark").classList.add("active");
   } else if (tabId === "enroll") {
     document.getElementById("tabEnrollBtn").classList.add("active");
     document.getElementById("viewEnroll").classList.add("active");
@@ -274,6 +284,16 @@ function updateBiometricUI(result) {
     metricHold.textContent = "—";
     metricFlight.textContent = "—";
   }
+
+  // Explainability Diagnostics
+  if (explainBox && explainReasons) {
+    if (result.match === false && result.explainability && result.explainability.anomaly_reasons.length > 0) {
+      explainReasons.textContent = result.explainability.anomaly_reasons.join(" • ");
+      explainBox.style.display = "flex";
+    } else {
+      explainBox.style.display = "none";
+    }
+  }
 }
 
 // --- Real-Time Rhythm Waveform Canvas ---
@@ -422,4 +442,131 @@ async function submitEnrollment() {
     btn.disabled = false;
     btn.textContent = "Train & Enroll Profile";
   }
+}
+
+// --- Attack Sandbox Simulation ---
+async function runAttackSimulation(attackType) {
+  if (!activeUser) {
+    alert("Please enroll or select an active user profile first.");
+    return;
+  }
+
+  const resultBox = document.getElementById("attackResultBox");
+  const attackName = document.getElementById("attackName");
+  const attackMatchBadge = document.getElementById("attackMatchBadge");
+  const attackSimilarity = document.getElementById("attackSimilarity");
+  const attackConfidence = document.getElementById("attackConfidence");
+  const attackStatusText = document.getElementById("attackStatusText");
+  const attackExplanation = document.getElementById("attackExplanation");
+
+  resultBox.style.display = "flex";
+  attackName.textContent = attackType.replace("_", " ");
+  attackStatusText.textContent = "Injecting keystrokes...";
+
+  try {
+    const res = await fetch(`/api/simulate-attack/${attackType}`);
+    const data = await res.json();
+
+    const verifyRes = await fetch("/api/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: activeUser,
+        events: data.events
+      })
+    });
+    const result = await verifyRes.json();
+
+    attackSimilarity.textContent = (result.similarity || 0.0).toFixed(2);
+    attackConfidence.textContent = `${Math.round(result.confidence || 0)}%`;
+
+    if (result.match === true) {
+      attackMatchBadge.textContent = "Accepted (Bypassed)";
+      attackMatchBadge.style.color = "var(--accent-match)";
+      attackStatusText.textContent = "Failed to flag impostor";
+    } else {
+      attackMatchBadge.textContent = "Blocked (Defended)";
+      attackMatchBadge.style.color = "var(--accent-mismatch)";
+      attackStatusText.textContent = "Successfully rejected attack";
+    }
+
+    if (result.explainability && result.explainability.anomaly_reasons.length > 0) {
+      attackExplanation.textContent = `Flagged triggers: ${result.explainability.anomaly_reasons.join("; ")}`;
+    } else {
+      attackExplanation.textContent = `Separated via 64-dim hypersphere cosine boundary (threshold: ${result.threshold}).`;
+    }
+  } catch (err) {
+    console.error("Attack simulation failed:", err);
+    attackStatusText.textContent = "Simulation error";
+  }
+}
+
+// --- Quantitative Benchmark Evaluation ---
+async function runBiometricBenchmark() {
+  const btn = document.getElementById("btnRunBenchmark");
+  const status = document.getElementById("bmStatus");
+  const eerVal = document.getElementById("bmEer");
+  const aucVal = document.getElementById("bmAuc");
+  const genVal = document.getElementById("bmGenuine");
+  const impVal = document.getElementById("bmImpostor");
+
+  btn.disabled = true;
+  btn.textContent = "Evaluating...";
+  status.textContent = "Computing FAR/FRR distributions...";
+
+  try {
+    const res = await fetch("/api/benchmark");
+    const data = await res.json();
+
+    eerVal.textContent = `${data.eer_percentage}%`;
+    aucVal.textContent = data.roc_auc.toFixed(3);
+    genVal.textContent = data.genuine_score_mean.toFixed(2);
+    impVal.textContent = data.impostor_score_mean.toFixed(2);
+
+    status.textContent = `Evaluated ${data.num_subjects} subjects (${data.genuine_samples_evaluated} genuine vs ${data.impostor_samples_evaluated} impostor tests)`;
+
+    drawRocCurve(data.roc_points);
+  } catch (err) {
+    console.error("Benchmark failed:", err);
+    status.textContent = "Benchmark run error";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Run Benchmark";
+  }
+}
+
+function drawRocCurve(points) {
+  if (!rocCanvas || !rocCtx || !points || points.length === 0) return;
+  const w = rocCanvas.width;
+  const h = rocCanvas.height;
+  const pad = 24;
+
+  rocCtx.clearRect(0, 0, w, h);
+
+  // Background grid
+  rocCtx.strokeStyle = "#232528";
+  rocCtx.lineWidth = 1;
+  rocCtx.strokeRect(pad, 10, w - pad * 2, h - pad - 10);
+
+  // Random guessing diagonal (FPR == TPR)
+  rocCtx.strokeStyle = "#4b5058";
+  rocCtx.setLineDash([4, 4]);
+  rocCtx.beginPath();
+  rocCtx.moveTo(pad, h - pad);
+  rocCtx.lineTo(w - pad, 10);
+  rocCtx.stroke();
+  rocCtx.setLineDash([]);
+
+  // ROC Curve
+  rocCtx.strokeStyle = "#4ade80";
+  rocCtx.lineWidth = 2;
+  rocCtx.beginPath();
+
+  points.forEach((pt, i) => {
+    const x = pad + pt.fpr * (w - pad * 2);
+    const y = (h - pad) - pt.tpr * (h - pad - 10);
+    if (i === 0) rocCtx.moveTo(x, y);
+    else rocCtx.lineTo(x, y);
+  });
+  rocCtx.stroke();
 }

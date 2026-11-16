@@ -1,20 +1,24 @@
 """FastAPI application providing REST endpoints and streaming WebSocket biometric verification."""
 
 import os
-from typing import List, Dict, Any, Optional
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
-from fastapi.staticfiles import StaticFiles
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src.storage.profiles import ProfileStorage
+from src.engine.benchmark import BiometricEvaluator
 from src.engine.matcher import BiometricMatcher
+from src.engine.simulator import ImpostorAttackSimulator
+from src.storage.profiles import ProfileStorage
 
 app = FastAPI(title="Typing Fingerprint API", version="1.0.0")
 
 # Initialize Storage & Matcher
 storage = ProfileStorage(db_path="data/profiles.db")
 matcher = BiometricMatcher(storage=storage)
+evaluator = BiometricEvaluator(matcher=matcher)
 
 # Mount static web UI assets
 static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "static")
@@ -31,12 +35,12 @@ class KeyEventPayload(BaseModel):
 
 class EnrollmentRequest(BaseModel):
     username: str
-    events: List[KeyEventPayload]
+    events: list[KeyEventPayload]
 
 
 class VerificationRequest(BaseModel):
     username: str
-    events: List[KeyEventPayload]
+    events: list[KeyEventPayload]
 
 
 @app.get("/")
@@ -103,7 +107,7 @@ async def enroll_user_profile(payload: EnrollmentRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Enrollment failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Enrollment failed: {e!s}")
 
 
 @app.post("/api/verify")
@@ -114,16 +118,33 @@ async def verify_keystrokes(payload: VerificationRequest):
     return result
 
 
+@app.get("/api/benchmark")
+async def run_benchmark():
+    """Run quantitative biometric evaluation calculating FAR, FRR, EER, and ROC curve."""
+    result = evaluator.evaluate_benchmark(num_subjects=6, test_samples_per_subject=12)
+    return result
+
+
+@app.get("/api/simulate-attack/{attack_type}")
+async def simulate_attack(attack_type: str):
+    """Generate synthetic adversarial keystroke attack telemetry."""
+    valid_attacks = ["bot_replay", "sluggish_impostor", "rapid_burst", "random_noise"]
+    if attack_type not in valid_attacks:
+        raise HTTPException(status_code=400, detail=f"Invalid attack type. Choose from: {valid_attacks}")
+    events = ImpostorAttackSimulator.generate_attack_payload(attack_type)
+    return {"attack_type": attack_type, "events": events}
+
+
 @app.websocket("/ws/verify/{username}")
 async def websocket_verify(websocket: WebSocket, username: str):
     """Live streaming WebSocket connection.
-    
+
     Receives real-time keystroke batches and emits instant biometric similarity updates.
     """
     await websocket.accept()
 
     # Buffer of recent events for continuous sliding-window inference
-    event_buffer: List[Dict[str, Any]] = []
+    event_buffer: list[dict[str, Any]] = []
     MAX_BUFFER_SIZE = 120
 
     try:
