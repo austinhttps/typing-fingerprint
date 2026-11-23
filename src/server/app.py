@@ -4,6 +4,7 @@ import os
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -14,6 +15,15 @@ from src.engine.simulator import ImpostorAttackSimulator
 from src.storage.profiles import ProfileStorage
 
 app = FastAPI(title="Typing Fingerprint API", version="1.0.0")
+
+# Standard production CORS setup
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Initialize Storage & Matcher
 storage = ProfileStorage(db_path="data/profiles.db")

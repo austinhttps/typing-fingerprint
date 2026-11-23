@@ -20,7 +20,10 @@ WORKDIR /app
 
 ENV PATH=/root/.local/bin:$PATH \
     PYTHONPATH=/app \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    HOST=0.0.0.0 \
+    PORT=8000 \
+    ENV=production
 
 COPY --from=builder /root/.local /root/.local
 

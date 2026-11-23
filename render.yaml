@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: typing-fingerprint
+    env: docker
+    plan: free
+    dockerfilePath: Dockerfile
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: ENV
+        value: production

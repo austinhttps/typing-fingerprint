@@ -10,11 +10,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
 def main():
+    host = os.environ.get("HOST", "0.0.0.0")
+    port = int(os.environ.get("PORT", "8000"))
+    env = os.environ.get("ENV", "production").lower()
+    reload = env == "development"
+
     print("=" * 60)
     print("  Typing Fingerprint: Real-time Keystroke Biometrics")
-    print("  Access Web UI at: http://127.0.0.1:8000")
+    print(f"  Environment: {env}")
+    print(f"  Access Web UI at: http://{host}:{port}")
     print("=" * 60)
-    uvicorn.run("src.server.app:app", host="127.0.0.1", port=8000, reload=True)
+
+    uvicorn.run("src.server.app:app", host=host, port=port, reload=reload)
 
 
 if __name__ == "__main__":
