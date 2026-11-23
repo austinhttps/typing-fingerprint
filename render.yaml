@@ -1,11 +1,15 @@
 services:
   - type: web
     name: typing-fingerprint
-    env: docker
+    runtime: docker
     plan: free
+    region: oregon
     dockerfilePath: Dockerfile
+    healthCheckPath: /api/profiles
     envVars:
       - key: PORT
         value: 10000
+      - key: HOST
+        value: 0.0.0.0
       - key: ENV
         value: production
