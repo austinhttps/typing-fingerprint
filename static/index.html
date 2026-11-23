@@ -36,8 +36,14 @@
           </select>
         </div>
         <div class="toolbar-actions">
+          <button class="btn-ghost" onclick="loadSamplePrompt()" title="Load sample sentence to practice typing">Sample Text</button>
           <button class="btn-ghost" onclick="resetLiveSession()">Clear</button>
         </div>
+      </div>
+
+      <div class="sample-prompt-bar" id="samplePromptBar" style="display: none;">
+        <span class="sample-prompt-text" id="samplePromptText"></span>
+        <button class="btn-ghost btn-sm" onclick="hideSamplePrompt()">✕</button>
       </div>
 
       <div class="editor-area">
@@ -232,13 +238,28 @@
     <!-- PROFILES VIEW -->
     <section id="viewProfiles" class="view">
       <div class="panel-header">
-        <h2>Saved Profiles</h2>
-        <p class="panel-desc">Manage enrolled biometric profiles.</p>
+        <div class="header-with-action">
+          <div>
+            <h2>Saved Profiles</h2>
+            <p class="panel-desc">Manage enrolled biometric profiles and cloud backups.</p>
+          </div>
+          <div class="action-btn-group">
+            <button class="btn btn-secondary btn-sm" onclick="exportProfilesBackup()">Export JSON</button>
+            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('importFileInput').click()">Import JSON</button>
+            <input type="file" id="importFileInput" accept=".json" style="display: none;" onchange="importProfilesBackup(event)">
+          </div>
+        </div>
       </div>
       <div id="profilesListContainer" class="profiles-list">
         <div class="empty-state">Loading profiles...</div>
       </div>
     </section>
+
+    <!-- Connection Toast Indicator -->
+    <div id="connectionToast" class="connection-toast" style="display: none;">
+      <span class="toast-dot"></span>
+      <span id="toastMsg">Reconnecting live stream...</span>
+    </div>
 
     <!-- Hidden elements required by existing app.js logic -->
     <div style="display: none;">

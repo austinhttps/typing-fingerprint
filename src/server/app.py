@@ -1,13 +1,15 @@
 """FastAPI application providing REST endpoints and streaming WebSocket biometric verification."""
 
 import os
+import re
+import time
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from src.engine.benchmark import BiometricEvaluator
 from src.engine.matcher import BiometricMatcher
@@ -30,6 +32,24 @@ storage = ProfileStorage(db_path="data/profiles.db")
 matcher = BiometricMatcher(storage=storage)
 evaluator = BiometricEvaluator(matcher=matcher)
 
+# Simple IP-based in-memory rate limiter for enrollment calls (max 10 enrollments per min)
+enroll_rate_limits: dict[str, list[float]] = {}
+
+
+def check_rate_limit(client_ip: str, limit: int = 10, window: float = 60.0):
+    now = time.time()
+    timestamps = enroll_rate_limits.setdefault(client_ip, [])
+    # Filter timestamps within window
+    timestamps = [t for t in timestamps if now - t < window]
+    enroll_rate_limits[client_ip] = timestamps
+    if len(timestamps) >= limit:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many enrollment requests. Please wait a minute before trying again."
+        )
+    timestamps.append(now)
+
+
 # Mount static web UI assets
 static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "static")
 os.makedirs(static_dir, exist_ok=True)
@@ -37,20 +57,40 @@ app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 
 class KeyEventPayload(BaseModel):
-    type: str
-    key: str
-    code: str
+    type: str = Field(..., max_length=16)
+    key: str = Field(..., max_length=32)
+    code: str = Field(..., max_length=32)
     timestamp: float
 
 
 class EnrollmentRequest(BaseModel):
-    username: str
-    events: list[KeyEventPayload]
+    username: str = Field(..., min_length=2, max_length=24)
+    events: list[KeyEventPayload] = Field(..., min_length=15, max_length=500)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        v = v.strip()
+        if not re.match(r"^[a-zA-Z0-9_-]+$", v):
+            raise ValueError("Username may only contain letters, numbers, underscores, and hyphens.")
+        return v
 
 
 class VerificationRequest(BaseModel):
+    username: str = Field(..., min_length=2, max_length=24)
+    events: list[KeyEventPayload] = Field(..., max_length=500)
+
+
+class ProfileExportItem(BaseModel):
     username: str
-    events: list[KeyEventPayload]
+    sample_count: int
+    threshold: float
+    baseline_stats: dict[str, Any]
+    embedding_centroid: list[float]
+
+
+class ProfileImportRequest(BaseModel):
+    profiles: list[ProfileExportItem]
 
 
 @app.get("/")
@@ -80,6 +120,48 @@ async def list_profiles():
     return {"profiles": details}
 
 
+@app.get("/api/profiles/export")
+async def export_profiles():
+    """Export all profiles as JSON for backup and cloud persistence."""
+    import numpy as np
+
+    usernames = storage.list_profiles()
+    exported = []
+    for u in usernames:
+        prof = storage.get_profile(u)
+        if prof:
+            centroid = prof["embedding_centroid"]
+            if isinstance(centroid, np.ndarray):
+                centroid = centroid.tolist()
+            exported.append({
+                "username": prof["username"],
+                "sample_count": prof["sample_count"],
+                "threshold": prof["threshold"],
+                "baseline_stats": prof["baseline_stats"],
+                "embedding_centroid": centroid
+            })
+    return {"profiles": exported}
+
+
+@app.post("/api/profiles/import")
+async def import_profiles(payload: ProfileImportRequest):
+    """Import profiles from JSON backup."""
+    import numpy as np
+
+    imported_count = 0
+    for p in payload.profiles:
+        centroid = np.array(p.embedding_centroid, dtype=np.float32)
+        storage.save_profile(
+            username=p.username,
+            embedding_centroid=centroid,
+            threshold=p.threshold,
+            baseline_stats=p.baseline_stats,
+            sample_count=p.sample_count
+        )
+        imported_count += 1
+    return {"status": "imported", "count": imported_count}
+
+
 @app.get("/api/profiles/{username}")
 async def get_profile(username: str):
     """Retrieve details for a specific user profile."""
@@ -105,10 +187,10 @@ async def delete_profile(username: str):
 
 
 @app.post("/api/enroll")
-async def enroll_user_profile(payload: EnrollmentRequest):
+async def enroll_user_profile(payload: EnrollmentRequest, request: Request):
     """Enroll a user profile using submitted calibration keystrokes."""
-    if not payload.username or len(payload.username.strip()) == 0:
-        raise HTTPException(status_code=400, detail="Username is required")
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    check_rate_limit(client_ip)
 
     events = [ev.model_dump() for ev in payload.events]
     try:

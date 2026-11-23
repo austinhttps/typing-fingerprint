@@ -5,54 +5,44 @@
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.2+-ee4c2c.svg)](https://pytorch.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688.svg)](https://fastapi.tiangolo.com)
 [![ONNX](https://img.shields.io/badge/ONNX%20Runtime-Accelerated-005ced.svg)](https://onnxruntime.ai/)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
 
 An end-to-end continuous biometric authentication system recognizing individuals by their physical keystroke dynamics. Watches micro-pauses, hold times, and typing cadences turn into real-time identity verification powered by PyTorch deep metric learning, ONNX Runtime acceleration, and streaming WebSockets.
 
 ---
 
-## Key Highlights & Resume Value
+## Key Highlights & Features
 
 - **Deep Metric Learning Architecture:** Hybrid **1D-CNN (TCN) + Bidirectional GRU** projecting timing sequences into a 64-dimensional unit hypersphere trained via **Triplet Margin Loss** with cosine distance.
-- **Continuous Real-Time Verification:** Asynchronous WebSocket streaming interface providing sub-15ms inference latency across sliding temporal buffers.
+- **Continuous Real-Time Verification:** Asynchronous WebSocket streaming interface providing sub-15ms inference latency across sliding temporal buffers, with automatic exponential-backoff reconnection.
+- **Instant Public Onboarding:** Pre-seeded demo profiles (`demo_natural`, `demo_burst`) and 1-click sample prompt sentences for zero-friction evaluation.
 - **Explainability Engine:** Analyzes why typing cadence deviations occur (dwell duration shifts, inter-key pause variance, n-graph divergence).
 - **Adversarial Attack Sandbox:** Built-in attack simulation suite testing system defense against automated mechanical bot replays, sluggish hunt-and-peck typists, rapid burst scripts, and stochastic noise.
 - **Quantitative Biometric Benchmark Suite:** Implements biometric security evaluation standards: **Equal Error Rate (EER)**, **ROC Curves**, and **AUC** across genuine vs. impostor subject cohorts.
-- **Production-Ready Engineering:** Docker multi-stage containerization (`Dockerfile` and `docker-compose.yml`), ONNX model export for low-resource CPU serving, GitHub Actions CI workflow, and full test suite with Pytest and Ruff.
+- **Production-Ready Engineering:** Docker multi-stage containerization, 1-click deployment configs (`render.yaml`, `fly.toml`), JSON profile export/import, GitHub Actions CI workflow, and full test suite with Pytest and Ruff.
 
 ---
 
-## System Architecture
+## Biometric Detection Workflow
 
 ```
-Keystroke Events (keydown / keyup)
-        │  [performance.now() millisecond resolution]
-        ▼
-Feature Extraction Engine (`src/engine/features.py`)
-  ├── Hold Time (t_up - t_down)
-  ├── Flight Time / Micro-Pauses (t_down[i] - t_up[i-1])
-  ├── Down-to-Down Latency (t_down[i] - t_down[i-1])
-  └── Rolling Cadence (WPM)
-        │
-        ▼
-Deep Biometric Network (`src/models/network.py`)
-  ├── 1D Conv Layers: Receptive fields modeling short n-graph motor habits
-  ├── Bidirectional GRU: Sequence modeling of phrasing cadence
-  └── Hypersphere Projection: L2-normalized 64-dim embedding
-        │
-        ├── In-App Triplet Loss Fine-Tuning & Dynamic Thresholding (`src/models/synthetic.py`)
-        └── ONNX Runtime Export (`models/model.onnx`)
-        │
-        ▼
-FastAPI + WebSocket Stream Server (`src/server/app.py`)
-  ├── REST Endpoints: Enrollment, Profiles, Verification, Benchmark, Attack Simulator
-  └── WebSockets: `/ws/verify/{username}` streaming real-time confidence updates
-        │
-        ▼
-Minimalist Web Interface (`static/`)
-  ├── Verification Terminal (Inline telemetry, sparkline rhythm waveform)
-  ├── Anomaly Diagnostic Bar (Explainability on mismatch triggers)
-  ├── Adversarial Attack Sandbox (Bot replay, burst, and dwell simulations)
-  └── Quantitative Benchmark Viewer (EER % calculation and interactive Canvas ROC curve)
+[Typist Input]
+       │
+       ▼ (performance.now() keydown / keyup events)
+[Feature Extractor] ───► Hold Time, Flight Pause, Down-to-Down Latency, Cadence WPM
+       │
+       ▼ (40-step sliding window)
+[1D-CNN + Bi-GRU Neural Model] ───► 64-dimensional L2-normalized embedding
+       │
+       ▼ (Cosine Similarity Comparison against Enrolled Centroid)
+┌───────────────────────────────┬───────────────────────────────┐
+│ Similarity >= Dynamic Cutoff  │ Similarity < Dynamic Cutoff   │
+│ (Authentic Cadence)           │ (Impostor / Bot Anomaly)      │
+├───────────────────────────────┼───────────────────────────────┤
+│ Status: Verified Match        │ Status: Mismatch Alert        │
+│ Confidence: 70% - 100%        │ Explainability Diagnostic:    │
+│ Waveform: Normal motor bounds │ - Dwell / pause deviations    │
+└───────────────────────────────┴───────────────────────────────┘
 ```
 
 ---
@@ -81,10 +71,27 @@ Open **`http://127.0.0.1:8000`**.
 
 ---
 
+## Public Cloud Deployment
+
+### Deploy to Render
+The repository includes a ready-to-use `render.yaml` specification:
+1. Connect your repository in the Render Dashboard.
+2. Select **Blueprint** deployment.
+3. Render will automatically build the `Dockerfile` and expose the application on port 10000.
+
+### Deploy to Fly.io
+```bash
+fly launch
+fly deploy
+```
+The included `fly.toml` configures port 8080 routing and automatic machine scaling.
+
+---
+
 ## Running Tests & Linting
 
 ```bash
-# Set Python Path & Run Test Suite
+# Run Complete Test Suite
 pytest -v tests/
 
 # Run Code Quality Linter

@@ -10,6 +10,17 @@ let liveSocket = null;
 let liveEvents = [];
 let enrollEvents = [];
 let recentRhythmPoints = []; // [{hold: ms, flight: ms}]
+let reconnectTimer = null;
+let reconnectAttempts = 0;
+
+// Sample sentences for instant onboarding
+const SAMPLE_SENTENCES = [
+  "The quick brown fox jumps over the lazy dog and types with rhythmic flow.",
+  "Keystroke dynamics transform physical typing timing into a biometric identity match.",
+  "Consistent motor memory creates unique flight times and key hold durations.",
+  "Machine learning models can verify your presence without requiring static passwords.",
+  "Every individual produces a distinct cadence across keyboard interactions."
+];
 
 // DOM Elements
 const selectUser = document.getElementById("selectUser");
@@ -34,6 +45,10 @@ const explainBox = document.getElementById("explainabilityBox");
 const explainReasons = document.getElementById("explainReasons");
 const rocCanvas = document.getElementById("rocCanvas");
 const rocCtx = rocCanvas ? rocCanvas.getContext("2d") : null;
+const connectionToast = document.getElementById("connectionToast");
+const toastMsg = document.getElementById("toastMsg");
+const samplePromptBar = document.getElementById("samplePromptBar");
+const samplePromptText = document.getElementById("samplePromptText");
 
 // Initialize
 window.addEventListener("DOMContentLoaded", () => {
@@ -143,31 +158,101 @@ async function deleteProfile(username) {
   }
 }
 
-// --- WebSocket Live Connection ---
+// --- Sample Prompt Helpers ---
+function loadSamplePrompt() {
+  const randomSentence = SAMPLE_SENTENCES[Math.floor(Math.random() * SAMPLE_SENTENCES.length)];
+  if (samplePromptText && samplePromptBar) {
+    samplePromptText.textContent = randomSentence;
+    samplePromptBar.style.display = "flex";
+  }
+  if (liveInput) {
+    liveInput.value = "";
+    liveInput.placeholder = `Type the text above: "${randomSentence.slice(0, 35)}..."`;
+    liveInput.focus();
+  }
+}
+
+function hideSamplePrompt() {
+  if (samplePromptBar) samplePromptBar.style.display = "none";
+  if (liveInput) {
+    liveInput.placeholder = "Type here to test identity matching...";
+  }
+}
+
+// --- WebSocket Live Connection with Auto-Reconnect ---
+function showToast(msg) {
+  if (connectionToast && toastMsg) {
+    toastMsg.textContent = msg;
+    connectionToast.style.display = "flex";
+  }
+}
+
+function hideToast() {
+  if (connectionToast) {
+    connectionToast.style.display = "none";
+  }
+}
+
 function connectLiveWebSocket(username) {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+
   if (liveSocket) {
+    liveSocket.onclose = null;
+    liveSocket.onerror = null;
     liveSocket.close();
   }
 
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const wsUrl = `${protocol}//${window.location.host}/ws/verify/${encodeURIComponent(username)}`;
 
-  liveSocket = new WebSocket(wsUrl);
+  try {
+    liveSocket = new WebSocket(wsUrl);
+  } catch (e) {
+    console.error("WS init error:", e);
+    scheduleReconnect(username);
+    return;
+  }
 
   liveSocket.onopen = () => {
+    reconnectAttempts = 0;
+    hideToast();
     console.log("WebSocket connected for user:", username);
   };
 
   liveSocket.onmessage = (event) => {
-    const msg = JSON.parse(event.data);
-    if (msg.type === "verification_update") {
-      updateBiometricUI(msg.result);
+    try {
+      const msg = JSON.parse(event.data);
+      if (msg.type === "verification_update") {
+        updateBiometricUI(msg.result);
+      }
+    } catch (e) {
+      console.error("Error parsing WS message:", e);
     }
   };
 
-  liveSocket.onerror = (err) => {
-    console.error("WebSocket error:", err);
+  liveSocket.onclose = () => {
+    scheduleReconnect(username);
   };
+
+  liveSocket.onerror = (err) => {
+    console.warn("WebSocket error:", err);
+  };
+}
+
+function scheduleReconnect(username) {
+  if (!username) return;
+  reconnectAttempts++;
+  const delay = Math.min(30000, 1000 * Math.pow(1.5, reconnectAttempts));
+  showToast(`Disconnected. Reconnecting in ${Math.round(delay / 1000)}s...`);
+  
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => {
+    showToast("Reconnecting...");
+    connectLiveWebSocket(username);
+  }, delay);
 }
 
 // --- Real-Time Live Keystroke Capture ---
@@ -569,4 +654,56 @@ function drawRocCurve(points) {
     else rocCtx.lineTo(x, y);
   });
   rocCtx.stroke();
+}
+
+// --- Backup Export & Import ---
+async function exportProfilesBackup() {
+  try {
+    const res = await fetch("/api/profiles/export");
+    const data = await res.json();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `typing_fingerprint_profiles_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    console.error("Export failed:", err);
+    alert("Failed to export profiles.");
+  }
+}
+
+async function importProfilesBackup(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const json = JSON.parse(e.target.result);
+      if (!json.profiles || !Array.isArray(json.profiles)) {
+        throw new Error("Invalid backup format: missing 'profiles' list");
+      }
+
+      const res = await fetch("/api/profiles/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(json)
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        throw new Error(result.detail || "Import failed");
+      }
+
+      alert(`Successfully imported ${result.count} profile(s).`);
+      await fetchProfiles();
+    } catch (err) {
+      console.error("Import error:", err);
+      alert(`Import error: ${err.message}`);
+    } finally {
+      event.target.value = "";
+    }
+  };
+  reader.readAsText(file);
 }

@@ -34,6 +34,45 @@ class ProfileStorage:
                 )
             """)
             conn.commit()
+        self._seed_default_profiles_if_empty()
+
+    def _seed_default_profiles_if_empty(self):
+        """Auto-seed default demo profiles if not already present for instant onboarding."""
+        with self._get_connection() as conn:
+            existing_demo = conn.execute("SELECT 1 FROM profiles WHERE username = 'demo_natural'").fetchone()
+            if not existing_demo:
+                # Seed demo_natural: Balanced natural cadence (~75ms hold, ~60ms flight)
+                rng = np.random.RandomState(42)
+                vec_natural = rng.randn(64).astype(np.float32)
+                vec_natural /= np.linalg.norm(vec_natural)
+                stats_natural = {
+                    "mean_hold": 75.0,
+                    "std_hold": 12.0,
+                    "mean_flight": 60.0,
+                    "std_flight": 18.0,
+                    "mean_dd": 135.0,
+                    "mean_wpm": 62.0,
+                    "total_keystrokes": 50,
+                    "is_demo": True
+                }
+
+                # Seed demo_burst: Rapid burst typist (~40ms hold, ~15ms flight)
+                rng_burst = np.random.RandomState(99)
+                vec_burst = rng_burst.randn(64).astype(np.float32)
+                vec_burst /= np.linalg.norm(vec_burst)
+                stats_burst = {
+                    "mean_hold": 40.0,
+                    "std_hold": 8.0,
+                    "mean_flight": 15.0,
+                    "std_flight": 10.0,
+                    "mean_dd": 55.0,
+                    "mean_wpm": 115.0,
+                    "total_keystrokes": 60,
+                    "is_demo": True
+                }
+
+                self.save_profile("demo_natural", vec_natural, 0.75, stats_natural, 50)
+                self.save_profile("demo_burst", vec_burst, 0.78, stats_burst, 60)
 
     def save_profile(
         self,
@@ -41,13 +80,25 @@ class ProfileStorage:
         embedding_centroid: np.ndarray,
         threshold: float,
         baseline_stats: dict[str, Any],
-        sample_count: int
+        sample_count: int,
+        max_profiles: int = 100
     ):
-        """Save or update user biometric profile."""
+        """Save or update user biometric profile with storage cap pruning."""
         centroid_json = json.dumps(embedding_centroid.tolist())
         stats_json = json.dumps(baseline_stats)
 
         with self._get_connection() as conn:
+            # Check profile limit and prune oldest non-demo profile if needed
+            total_count = conn.execute("SELECT COUNT(*) as cnt FROM profiles").fetchone()["cnt"]
+            exists = conn.execute("SELECT 1 FROM profiles WHERE username = ?", (username,)).fetchone()
+            if not exists and total_count >= max_profiles:
+                # Prune oldest non-demo profile
+                oldest = conn.execute(
+                    "SELECT username FROM profiles WHERE username NOT LIKE 'demo_%' ORDER BY created_at ASC LIMIT 1"
+                ).fetchone()
+                if oldest:
+                    conn.execute("DELETE FROM profiles WHERE username = ?", (oldest["username"],))
+
             conn.execute("""
                 INSERT INTO profiles (username, sample_count, embedding_centroid, threshold, baseline_stats)
                 VALUES (?, ?, ?, ?, ?)
